@@ -103,6 +103,6 @@ function devImageProxyPlugin(): Plugin {
 }
 
 export default defineConfig({
-  base: './',
+  base: '/chart-race-studio/',
   plugins: [react(), tailwindcss(), devImageProxyPlugin()],
 });
