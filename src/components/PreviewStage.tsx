@@ -13,6 +13,7 @@ import { CANVAS_HEIGHT, CANVAS_WIDTH } from '../renderers/commonRenderer';
 import { LineRaceRenderer } from '../renderers/LineRaceRenderer';
 import type { ChartMode, ExportFormat, StudioSettings, TableData } from '../types';
 import { sharedImageCache } from '../utils/imageCache';
+import { ensureFontsLoaded } from '../utils/fonts';
 import { computeFrameData } from '../utils/interpolation';
 import {
   computeTimelineSchedule,
@@ -312,6 +313,36 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
       });
       return unsubscribe;
     }, [renderFrame]);
+
+    // 使用中の Web フォントをオンデマンド読込し、完了時に静止プレビューを再描画
+    useEffect(() => {
+      const { common } = settings;
+      ensureFontsLoaded(
+        [
+          common.headerFont,
+          common.footerFont,
+          common.timeCounterFont,
+          common.timelineFont,
+          common.labelFont,
+          common.valueFont,
+          common.axisFont,
+        ],
+        () => {
+          if (!isPlayingRef.current) {
+            renderFrame(progressRef.current, 0.016, true);
+          }
+        }
+      );
+    }, [
+      settings.common.headerFont,
+      settings.common.footerFont,
+      settings.common.timeCounterFont,
+      settings.common.timelineFont,
+      settings.common.labelFont,
+      settings.common.valueFont,
+      settings.common.axisFont,
+      renderFrame,
+    ]);
 
     // 60fps requestAnimationFrame 再生ループ
     useEffect(() => {

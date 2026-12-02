@@ -1,4 +1,5 @@
 import type { CommonStyleSettings, FrameData, IconShape } from '../types';
+import { buildCanvasFont } from '../utils/fonts';
 import { sharedImageCache } from '../utils/imageCache';
 
 export const CANVAS_WIDTH = 1600;
@@ -120,27 +121,41 @@ export function drawHeaderAndFooter(
   ctx.textAlign = 'left';
 
   if (common.title.trim()) {
-    ctx.fillStyle = theme.primaryText;
-    ctx.font = '800 38px system-ui, -apple-system, sans-serif';
+    const headerSize = Math.max(18, Math.min(80, common.headerFontSize ?? 38));
+    ctx.fillStyle = common.headerColor?.trim() || theme.primaryText;
+    ctx.font = buildCanvasFont(
+      common.headerFontWeight ?? 'bold',
+      headerSize,
+      common.headerFont,
+      '800'
+    );
     ctx.fillText(common.title.trim(), padX, topY);
-    topY += 48;
+    topY += Math.round(headerSize * 1.25);
   }
 
   if (common.subtitle.trim()) {
+    const headerSize = Math.max(18, Math.min(80, common.headerFontSize ?? 38));
+    const subSize = Math.max(12, Math.round(headerSize * 0.55));
     ctx.fillStyle = theme.secondaryText;
-    ctx.font = '500 21px system-ui, -apple-system, sans-serif';
+    ctx.font = buildCanvasFont('normal', subSize, common.headerFont, '500');
     ctx.fillText(common.subtitle.trim(), padX, topY);
-    topY += 34;
+    topY += Math.round(subSize * 1.55);
   }
 
   let bottomMargin = 36;
   if (common.footer.trim()) {
-    ctx.fillStyle = theme.mutedText;
-    ctx.font = '500 16px system-ui, -apple-system, sans-serif';
+    const footerSize = Math.max(10, Math.min(36, common.footerFontSize ?? 16));
+    ctx.fillStyle = common.footerColor?.trim() || theme.mutedText;
+    ctx.font = buildCanvasFont(
+      common.footerFontWeight ?? 'normal',
+      footerSize,
+      common.footerFont,
+      '700'
+    );
     ctx.textAlign = 'right';
     ctx.textBaseline = 'bottom';
     ctx.fillText(common.footer.trim(), width - padX, height - 20);
-    bottomMargin = 52;
+    bottomMargin = Math.max(44, footerSize + 32);
   }
 
   ctx.restore();
@@ -167,7 +182,12 @@ export function drawTimeCounter(
   ctx.save();
   ctx.globalAlpha = Math.max(0.05, Math.min(1, common.timeCounterOpacity));
   ctx.fillStyle = common.timeCounterColor;
-  ctx.font = `800 ${common.timeCounterSize}px ${common.timeCounterFont}`;
+  ctx.font = buildCanvasFont(
+    common.timeCounterFontWeight ?? 'bold',
+    common.timeCounterSize,
+    common.timeCounterFont,
+    '800'
+  );
 
   const marginX = 56;
   const pos = common.timeCounterPosition;
@@ -238,9 +258,12 @@ export function drawTimeline(
   const maxLabels = 10;
   const stride = Math.max(1, Math.ceil((count - 1) / Math.max(1, maxLabels - 1)));
   const fontSize = Math.max(10, Math.min(24, common.timelineFontSize));
-  const fontWeight = common.timelineFontWeight === 'normal' ? '500' : '700';
-  const fontFamily = common.timelineFont || 'system-ui, -apple-system, sans-serif';
-  ctx.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
+  ctx.font = buildCanvasFont(
+    common.timelineFontWeight ?? 'bold',
+    fontSize,
+    common.timelineFont,
+    '700'
+  );
   ctx.textBaseline = 'top';
 
   for (let i = 0; i < count; i++) {

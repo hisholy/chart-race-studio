@@ -19,6 +19,8 @@ export type IconShape = 'original' | 'circle';
 
 export type LinePlayMode = 'all' | 'zoomed' | 'reveal';
 
+export type FontWeightOption = 'normal' | 'bold';
+
 export interface CommonStyleSettings {
   backgroundColor: string;
   backgroundImageUrl: string;
@@ -26,19 +28,39 @@ export interface CommonStyleSettings {
   iconShape: IconShape;
   title: string;
   subtitle: string;
+  headerFont: string;
+  headerFontWeight: FontWeightOption;
+  headerFontSize: number;
+  headerColor: string;
   footer: string;
+  footerFont: string;
+  footerFontWeight: FontWeightOption;
+  footerFontSize: number;
+  footerColor: string;
   showTimeCounter: boolean;
   timeCounterFont: string;
+  timeCounterFontWeight: FontWeightOption;
   timeCounterSize: number;
   timeCounterPosition: TimeCounterPosition;
   timeCounterOpacity: number;
   timeCounterColor: string;
   showTimeline: boolean;
   timelineFont: string;
-  timelineFontWeight: 'normal' | 'bold';
+  timelineFontWeight: FontWeightOption;
   timelineTrackColor: string;
   timelineProgressColor: string;
   timelineFontSize: number;
+  labelFont: string;
+  labelFontWeight: FontWeightOption;
+  labelFontSize: number;
+  labelColor: string;
+  valueFont: string;
+  valueFontWeight: FontWeightOption;
+  valueFontSize: number;
+  valueColor: string;
+  axisFont: string;
+  axisFontWeight: FontWeightOption;
+  axisFontSize: number;
   rangeStartIndex: number | null;
   rangeEndIndex: number | null;
   secondsPerStep: number;

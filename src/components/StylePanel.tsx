@@ -5,12 +5,14 @@ import type {
   BarStyleSettings,
   ChartMode,
   CommonStyleSettings,
+  FontWeightOption,
   IconShape,
   LinePlayMode,
   LineStyleSettings,
   StudioSettings,
   TimeCounterPosition,
 } from '../types';
+import { FONT_GROUPS } from '../utils/fonts';
 import { computeTimelineSchedule } from '../utils/timeline';
 
 interface StylePanelProps {
@@ -108,6 +110,121 @@ function IconShapeSelector({
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+function FontSelect({
+  value,
+  onChange,
+  className = '',
+}: {
+  value: string;
+  onChange: (family: string) => void;
+  className?: string;
+}) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={`w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[11px] text-slate-200 outline-none focus:border-indigo-500 ${className}`}
+    >
+      {FONT_GROUPS.map((group) => (
+        <optgroup key={group.label} label={group.label}>
+          {group.options.map((opt) => (
+            <option key={opt.label} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
+function TypographyControls({
+  font,
+  onChangeFont,
+  weight,
+  onChangeWeight,
+  size,
+  onChangeSize,
+  sizeOptions,
+  color,
+  onChangeColor,
+}: {
+  font: string;
+  onChangeFont: (v: string) => void;
+  weight: FontWeightOption;
+  onChangeWeight: (v: FontWeightOption) => void;
+  size: number;
+  onChangeSize: (v: number) => void;
+  sizeOptions: number[];
+  color?: string;
+  onChangeColor?: (v: string) => void;
+}) {
+  const mergedSizes = sizeOptions.includes(size)
+    ? sizeOptions
+    : [...sizeOptions, size].sort((a, b) => a - b);
+
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-[1.4fr_0.75fr_0.85fr] gap-1.5">
+        <div>
+          <label className="mb-1 block text-[10px] text-slate-400">フォント</label>
+          <FontSelect value={font} onChange={onChangeFont} />
+        </div>
+        <div>
+          <label className="mb-1 block text-[10px] text-slate-400">書体</label>
+          <select
+            value={weight}
+            onChange={(e) => onChangeWeight(e.target.value as FontWeightOption)}
+            className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[11px] text-slate-200 outline-none focus:border-indigo-500"
+          >
+            <option value="bold">太字</option>
+            <option value="normal">標準</option>
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-[10px] text-slate-400">サイズ</label>
+          <select
+            value={size}
+            onChange={(e) => onChangeSize(Number(e.target.value))}
+            className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[11px] text-slate-200 outline-none focus:border-indigo-500"
+          >
+            {mergedSizes.map((sz) => (
+              <option key={sz} value={sz}>
+                {sz}px
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {onChangeColor !== undefined && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] text-slate-400">文字色</span>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="color"
+              value={color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#e2e8f0'}
+              onChange={(e) => onChangeColor(e.target.value)}
+              className="h-5 w-7 cursor-pointer rounded border border-slate-700 bg-transparent"
+            />
+            {color ? (
+              <button
+                type="button"
+                onClick={() => onChangeColor('')}
+                className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
+              >
+                自動に戻す
+              </button>
+            ) : (
+              <span className="text-[10px] text-slate-500">自動（背景追従）</span>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -549,6 +666,18 @@ export function StylePanel({
 
               <NumberFormatFields common={common} onUpdate={updateCommon} />
 
+              <TypographyControls
+                font={common.valueFont}
+                onChangeFont={(v) => updateCommon('valueFont', v)}
+                weight={common.valueFontWeight ?? 'bold'}
+                onChangeWeight={(v) => updateCommon('valueFontWeight', v)}
+                size={common.valueFontSize ?? 16}
+                onChangeSize={(v) => updateCommon('valueFontSize', v)}
+                sizeOptions={[12, 14, 16, 18, 20, 22, 24, 28]}
+                color={common.valueColor}
+                onChangeColor={(v) => updateCommon('valueColor', v)}
+              />
+
               <ToggleRow
                 label="アイコンを表示"
                 checked={bar.showIcons}
@@ -600,6 +729,19 @@ export function StylePanel({
                 checked={bar.showLabels}
                 onChange={(v) => updateBar('showLabels', v)}
               />
+              {bar.showLabels && (
+                <TypographyControls
+                  font={common.labelFont}
+                  onChangeFont={(v) => updateCommon('labelFont', v)}
+                  weight={common.labelFontWeight ?? 'bold'}
+                  onChangeWeight={(v) => updateCommon('labelFontWeight', v)}
+                  size={common.labelFontSize ?? 18}
+                  onChangeSize={(v) => updateCommon('labelFontSize', v)}
+                  sizeOptions={[12, 14, 16, 18, 20, 22, 24, 28]}
+                  color={common.labelColor}
+                  onChangeColor={(v) => updateCommon('labelColor', v)}
+                />
+              )}
               <p className="text-[10px] leading-relaxed text-slate-400">
                 プラスの時はゼロ軸の左側、マイナスの時はゼロ軸の右側に表示されます。
               </p>
@@ -621,6 +763,17 @@ export function StylePanel({
                 checked={bar.showValueAxis}
                 onChange={(v) => updateBar('showValueAxis', v)}
               />
+              {bar.showValueAxis && (
+                <TypographyControls
+                  font={common.axisFont}
+                  onChangeFont={(v) => updateCommon('axisFont', v)}
+                  weight={common.axisFontWeight ?? 'bold'}
+                  onChangeWeight={(v) => updateCommon('axisFontWeight', v)}
+                  size={common.axisFontSize ?? 14}
+                  onChangeSize={(v) => updateCommon('axisFontSize', v)}
+                  sizeOptions={[10, 12, 14, 16, 18, 20]}
+                />
+              )}
             </AccordionSection>
           </>
         ) : (
@@ -744,6 +897,17 @@ export function StylePanel({
                 </>
               )}
               <NumberFormatFields common={common} onUpdate={updateCommon} />
+              <TypographyControls
+                font={common.valueFont}
+                onChangeFont={(v) => updateCommon('valueFont', v)}
+                weight={common.valueFontWeight ?? 'bold'}
+                onChangeWeight={(v) => updateCommon('valueFontWeight', v)}
+                size={common.valueFontSize ?? 16}
+                onChangeSize={(v) => updateCommon('valueFontSize', v)}
+                sizeOptions={[12, 14, 15, 16, 18, 20, 24]}
+                color={common.valueColor}
+                onChangeColor={(v) => updateCommon('valueColor', v)}
+              />
             </AccordionSection>
 
             {/* Line 3. 系列ラベル */}
@@ -757,6 +921,19 @@ export function StylePanel({
                 checked={line.showEndLabel}
                 onChange={(v) => updateLine('showEndLabel', v)}
               />
+              {line.showEndLabel && (
+                <TypographyControls
+                  font={common.labelFont}
+                  onChangeFont={(v) => updateCommon('labelFont', v)}
+                  weight={common.labelFontWeight ?? 'bold'}
+                  onChangeWeight={(v) => updateCommon('labelFontWeight', v)}
+                  size={common.labelFontSize ?? 16}
+                  onChangeSize={(v) => updateCommon('labelFontSize', v)}
+                  sizeOptions={[12, 14, 15, 16, 18, 20, 24]}
+                  color={common.labelColor}
+                  onChangeColor={(v) => updateCommon('labelColor', v)}
+                />
+              )}
             </AccordionSection>
 
             {/* Line 4. 縦軸・グリッド */}
@@ -769,6 +946,15 @@ export function StylePanel({
                 label="グリッド線を表示"
                 checked={line.showGrid}
                 onChange={(v) => updateLine('showGrid', v)}
+              />
+              <TypographyControls
+                font={common.axisFont}
+                onChangeFont={(v) => updateCommon('axisFont', v)}
+                weight={common.axisFontWeight ?? 'bold'}
+                onChangeWeight={(v) => updateCommon('axisFontWeight', v)}
+                size={common.axisFontSize ?? 14}
+                onChangeSize={(v) => updateCommon('axisFontSize', v)}
+                sizeOptions={[10, 12, 14, 16, 18, 20]}
               />
             </AccordionSection>
           </>
@@ -872,20 +1058,15 @@ export function StylePanel({
 
               {common.showTimeline && (
                 <>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-[1.4fr_0.75fr_0.85fr] gap-1.5">
                     <div>
                       <label className="mb-1 block text-[10px] text-slate-400">
                         フォント
                       </label>
-                      <select
+                      <FontSelect
                         value={common.timelineFont}
-                        onChange={(e) => updateCommon('timelineFont', e.target.value)}
-                        className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[11px] text-slate-200 outline-none focus:border-indigo-500"
-                      >
-                        <option value="system-ui, -apple-system, sans-serif">ゴシック</option>
-                        <option value="Georgia, 'Hiragino Mincho ProN', serif">明朝</option>
-                        <option value="ui-monospace, SFMono-Regular, Menlo, monospace">等幅</option>
-                      </select>
+                        onChange={(v) => updateCommon('timelineFont', v)}
+                      />
                     </div>
                     <div>
                       <label className="mb-1 block text-[10px] text-slate-400">書体</label>
@@ -1285,6 +1466,18 @@ export function StylePanel({
               className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-indigo-500"
             />
           </div>
+
+          <TypographyControls
+            font={common.headerFont}
+            onChangeFont={(v) => updateCommon('headerFont', v)}
+            weight={common.headerFontWeight ?? 'bold'}
+            onChangeWeight={(v) => updateCommon('headerFontWeight', v)}
+            size={common.headerFontSize ?? 38}
+            onChangeSize={(v) => updateCommon('headerFontSize', v)}
+            sizeOptions={[24, 28, 32, 36, 38, 42, 48, 56, 64]}
+            color={common.headerColor}
+            onChangeColor={(v) => updateCommon('headerColor', v)}
+          />
         </AccordionSection>
 
         {/* 7. 共通: タイムカウンター */}
@@ -1315,23 +1508,30 @@ export function StylePanel({
             </select>
           </div>
 
-          <div>
-            <label className="mb-1 block text-[11px] text-slate-400">書体 (フォント)</label>
-            <select
-              value={common.timeCounterFont}
-              onChange={(e) => updateCommon('timeCounterFont', e.target.value)}
-              className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500"
-            >
-              <option value="system-ui, -apple-system, sans-serif">
-                サンセリフ (標準)
-              </option>
-              <option value="ui-monospace, SFMono-Regular, Menlo, monospace">
-                等幅 (モノスペース)
-              </option>
-              <option value="Georgia, 'Hiragino Mincho ProN', serif">
-                セリフ / 明朝
-              </option>
-            </select>
+          <div className="grid grid-cols-[1.45fr_0.75fr] gap-1.5">
+            <div>
+              <label className="mb-1 block text-[10px] text-slate-400">フォント</label>
+              <FontSelect
+                value={common.timeCounterFont}
+                onChange={(v) => updateCommon('timeCounterFont', v)}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[10px] text-slate-400">書体</label>
+              <select
+                value={common.timeCounterFontWeight ?? 'bold'}
+                onChange={(e) =>
+                  updateCommon(
+                    'timeCounterFontWeight',
+                    e.target.value as FontWeightOption
+                  )
+                }
+                className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[11px] text-slate-200 outline-none focus:border-indigo-500"
+              >
+                <option value="bold">太字</option>
+                <option value="normal">標準</option>
+              </select>
+            </div>
           </div>
 
           <div>
@@ -1396,6 +1596,18 @@ export function StylePanel({
               className="w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-indigo-500"
             />
           </div>
+
+          <TypographyControls
+            font={common.footerFont}
+            onChangeFont={(v) => updateCommon('footerFont', v)}
+            weight={common.footerFontWeight ?? 'normal'}
+            onChangeWeight={(v) => updateCommon('footerFontWeight', v)}
+            size={common.footerFontSize ?? 16}
+            onChangeSize={(v) => updateCommon('footerFontSize', v)}
+            sizeOptions={[12, 14, 16, 18, 20, 24]}
+            color={common.footerColor}
+            onChangeColor={(v) => updateCommon('footerColor', v)}
+          />
         </AccordionSection>
 
         {/* 9. 共通: 背景 */}

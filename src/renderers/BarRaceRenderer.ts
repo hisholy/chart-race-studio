@@ -1,5 +1,6 @@
 import type { FrameData, StudioSettings } from '../types';
 import { formatValue } from '../utils/dataParser';
+import { buildCanvasFont } from '../utils/fonts';
 import {
   drawBackground,
   drawBarIcon,
@@ -221,7 +222,12 @@ export class BarRaceRenderer {
         ctx.stroke();
 
         ctx.fillStyle = theme.mutedText;
-        ctx.font = '600 14px system-ui, sans-serif';
+        ctx.font = buildCanvasFont(
+          common.axisFontWeight ?? 'bold',
+          common.axisFontSize ?? 14,
+          common.axisFont,
+          '600'
+        );
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
         ctx.fillText(
@@ -313,9 +319,15 @@ export class BarRaceRenderer {
 
       // 名前（ゼロ軸基準: 正または0は軸の左側、負の時は軸の右側）
       if (bar.showLabels) {
-        ctx.fillStyle = theme.primaryText;
-        const fontSize = Math.max(12, Math.min(20, Math.round(barH * 0.44)));
-        ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+        ctx.fillStyle = common.labelColor?.trim() || theme.primaryText;
+        const maxFont = Math.max(12, Math.round(barH * 0.8));
+        const fontSize = Math.min(maxFont, Math.max(10, common.labelFontSize ?? 18));
+        ctx.font = buildCanvasFont(
+          common.labelFontWeight ?? 'bold',
+          fontSize,
+          common.labelFont,
+          '700'
+        );
         ctx.textBaseline = 'middle';
 
         if (isNegative) {
@@ -356,9 +368,15 @@ export class BarRaceRenderer {
           common.valueSuffix,
           common.decimalPlaces
         );
-        const fontSize = Math.max(12, Math.min(18, Math.round(barH * 0.4)));
-        ctx.fillStyle = theme.secondaryText;
-        ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+        const maxFont = Math.max(12, Math.round(barH * 0.8));
+        const fontSize = Math.min(maxFont, Math.max(10, common.valueFontSize ?? 16));
+        ctx.fillStyle = common.valueColor?.trim() || theme.secondaryText;
+        ctx.font = buildCanvasFont(
+          common.valueFontWeight ?? 'bold',
+          fontSize,
+          common.valueFont,
+          '700'
+        );
         ctx.textBaseline = 'middle';
         if (isNegative) {
           ctx.textAlign = 'right';
@@ -418,7 +436,12 @@ export class BarRaceRenderer {
         ctx.stroke();
 
         ctx.fillStyle = theme.mutedText;
-        ctx.font = '600 14px system-ui, sans-serif';
+        ctx.font = buildCanvasFont(
+          common.axisFontWeight ?? 'bold',
+          common.axisFontSize ?? 14,
+          common.axisFont,
+          '600'
+        );
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
         ctx.fillText(
@@ -529,8 +552,14 @@ export class BarRaceRenderer {
           common.valueSuffix,
           common.decimalPlaces
         );
-        ctx.fillStyle = theme.secondaryText;
-        ctx.font = '700 14px system-ui, sans-serif';
+        const fontSize = Math.min(24, Math.max(10, common.valueFontSize ?? 14));
+        ctx.fillStyle = common.valueColor?.trim() || theme.secondaryText;
+        ctx.font = buildCanvasFont(
+          common.valueFontWeight ?? 'bold',
+          fontSize,
+          common.valueFont,
+          '700'
+        );
         ctx.textAlign = 'center';
         if (isNegative) {
           ctx.textBaseline = 'top';
@@ -543,9 +572,15 @@ export class BarRaceRenderer {
 
       // 名前（ゼロ軸基準: 正は軸の下側、負は軸の上側）
       if (bar.showLabels) {
-        ctx.fillStyle = theme.primaryText;
-        const fontSize = Math.max(11, Math.min(16, Math.round(slotW * 0.2)));
-        ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+        ctx.fillStyle = common.labelColor?.trim() || theme.primaryText;
+        const maxFont = Math.max(11, Math.round(slotW * 0.24));
+        const fontSize = Math.min(maxFont, Math.max(10, common.labelFontSize ?? 15));
+        ctx.font = buildCanvasFont(
+          common.labelFontWeight ?? 'bold',
+          fontSize,
+          common.labelFont,
+          '700'
+        );
         ctx.textAlign = 'center';
         if (isNegative) {
           ctx.textBaseline = 'bottom';

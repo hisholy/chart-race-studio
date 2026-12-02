@@ -1,5 +1,6 @@
 import type { FrameData, StudioSettings } from '../types';
 import { formatValue } from '../utils/dataParser';
+import { buildCanvasFont } from '../utils/fonts';
 import {
   drawBackground,
   drawBarIcon,
@@ -169,6 +170,12 @@ export class LineRaceRenderer {
     };
 
     // グリッドと軸ラベル
+    const axisFontStr = buildCanvasFont(
+      common.axisFontWeight ?? 'bold',
+      common.axisFontSize ?? 14,
+      common.axisFont,
+      '600'
+    );
     ctx.save();
     if (line.showGrid) {
       if (isRankMode) {
@@ -182,7 +189,7 @@ export class LineRaceRenderer {
           ctx.stroke();
 
           ctx.fillStyle = theme.mutedText;
-          ctx.font = '600 14px system-ui, sans-serif';
+          ctx.font = axisFontStr;
           ctx.textAlign = 'right';
           ctx.textBaseline = 'middle';
           ctx.fillText(`${r + 1}位`, chartX - 14, ty);
@@ -202,7 +209,7 @@ export class LineRaceRenderer {
           ctx.stroke();
 
           ctx.fillStyle = theme.mutedText;
-          ctx.font = '600 14px system-ui, sans-serif';
+          ctx.font = axisFontStr;
           ctx.textAlign = 'right';
           ctx.textBaseline = 'middle';
           ctx.fillText(
@@ -242,7 +249,7 @@ export class LineRaceRenderer {
       }
 
       ctx.fillStyle = theme.mutedText;
-      ctx.font = '600 14px system-ui, sans-serif';
+      ctx.font = axisFontStr;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillText(frame.timeLabels[t], tx, chartY + chartH + 12);
@@ -400,8 +407,23 @@ export class LineRaceRenderer {
 
     // 終端ラベル同士の重なり防止（簡易垂直リラクゼーション）
     if (line.showEndLabel && endLabels.length > 0) {
+      const labelFontSize = Math.max(10, Math.min(28, common.labelFontSize ?? 15));
+      const valueFontSize = Math.max(10, Math.min(28, common.valueFontSize ?? 15));
+      const labelFontStr = buildCanvasFont(
+        common.labelFontWeight ?? 'bold',
+        labelFontSize,
+        common.labelFont,
+        '700'
+      );
+      const valueFontStr = buildCanvasFont(
+        common.valueFontWeight ?? 'bold',
+        valueFontSize,
+        common.valueFont,
+        '700'
+      );
+
       endLabels.sort((a, b) => a.y - b.y);
-      const minSpacing = 22;
+      const minSpacing = Math.max(22, Math.max(labelFontSize, valueFontSize) + 7);
       for (let i = 1; i < endLabels.length; i++) {
         if (endLabels[i].adjustedY - endLabels[i - 1].adjustedY < minSpacing) {
           endLabels[i].adjustedY = endLabels[i - 1].adjustedY + minSpacing;
@@ -423,10 +445,20 @@ export class LineRaceRenderer {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       const labelMaxW = Math.max(80, rightLabelW - (line.showEndIcon ? iconRadius + 16 : 20));
+      const customLabelColor = common.labelColor?.trim();
+      const customValueColor = common.valueColor?.trim();
+
       for (const lbl of endLabels) {
-        ctx.fillStyle = lbl.color;
-        ctx.font = '700 15px system-ui, sans-serif';
-        ctx.fillText(`${lbl.name}  ${lbl.valueText}`, lbl.x, lbl.adjustedY, labelMaxW);
+        const nameText = `${lbl.name} `;
+        ctx.font = labelFontStr;
+        const measuredNameW = Math.min(labelMaxW * 0.72, ctx.measureText(nameText).width);
+        ctx.fillStyle = customLabelColor || lbl.color;
+        ctx.fillText(nameText, lbl.x, lbl.adjustedY, measuredNameW);
+
+        const remainW = Math.max(36, labelMaxW - measuredNameW - 4);
+        ctx.font = valueFontStr;
+        ctx.fillStyle = customValueColor || lbl.color;
+        ctx.fillText(lbl.valueText, lbl.x + measuredNameW + 4, lbl.adjustedY, remainW);
       }
       ctx.restore();
     }
