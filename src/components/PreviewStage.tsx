@@ -22,7 +22,11 @@ import {
   resolveLinePlaybackRanges,
   sliceTableByRange,
 } from '../utils/timeline';
-import { CanvasVideoExporter, triggerVideoDownload } from '../utils/videoExporter';
+import {
+  CanvasVideoExporter,
+  triggerVideoDownload,
+  WebCodecsMp4Exporter,
+} from '../utils/videoExporter';
 
 export interface PreviewStageHandle {
   startRecording: (format: ExportFormat) => void;
@@ -69,6 +73,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
     const barRendererRef = useRef<BarRaceRenderer | null>(null);
     const lineRendererRef = useRef<LineRaceRenderer | null>(null);
     const exporterRef = useRef<CanvasVideoExporter | null>(null);
+    const mp4ExporterRef = useRef<WebCodecsMp4Exporter | null>(null);
 
     const [progress, setProgress] = useState(0);
     const [isPlaying, setIsPlaying] = useState(false);
@@ -77,6 +82,8 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
     const progressRef = useRef(0);
     const isPlayingRef = useRef(false);
     const isRecordingRef = useRef(false);
+    const isMp4ExportingRef = useRef(false);
+    const mp4ControlRef = useRef({ stopRequested: false, aborted: false });
     const snapNextFrameRef = useRef(true);
     const endHoldTimerRef = useRef<number | null>(null);
 
@@ -87,6 +94,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
     if (!barRendererRef.current) barRendererRef.current = new BarRaceRenderer();
     if (!lineRendererRef.current) lineRendererRef.current = new LineRaceRenderer();
     if (!exporterRef.current) exporterRef.current = new CanvasVideoExporter();
+    if (!mp4ExporterRef.current) mp4ExporterRef.current = new WebCodecsMp4Exporter();
 
     const rangeState = useMemo(() => {
       if (mode === 'line') {
@@ -221,6 +229,15 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
       ]
     );
 
+    const buildExportFilename = useCallback(
+      (extension: string) => {
+        const baseName = sanitizeFilenameBase(contentName, `chart-race-${mode}`);
+        const timestamp = formatLocalTimestamp(new Date());
+        return `${baseName}_${timestamp}.${extension}`;
+      },
+      [contentName, mode]
+    );
+
     const finishRecording = useCallback(async () => {
       if (!isRecordingRef.current || !exporterRef.current) return;
       if (endHoldTimerRef.current !== null) {
@@ -235,9 +252,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
       try {
         const { blob, extension } = await exporterRef.current.stop();
         recordCanvasRef.current = null;
-        const baseName = sanitizeFilenameBase(contentName, `chart-race-${mode}`);
-        const timestamp = formatLocalTimestamp(new Date());
-        const filename = `${baseName}_${timestamp}.${extension}`;
+        const filename = buildExportFilename(extension);
         triggerVideoDownload(blob, filename);
         setExportNotice(`動画を保存しました (${filename})`);
         window.setTimeout(() => setExportNotice(null), 4000);
@@ -245,70 +260,201 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
         recordCanvasRef.current = null;
         setExportNotice(err instanceof Error ? err.message : '動画の保存に失敗しました');
       }
-    }, [contentName, mode, onRecordingChange]);
+    }, [buildExportFilename, onRecordingChange]);
+
+    const startMediaRecorder = useCallback(
+      (format: ExportFormat, recCanvas: HTMLCanvasElement, hasTaintedImg: boolean) => {
+        if (!exporterRef.current) return;
+        try {
+          recordCanvasRef.current = recCanvas;
+          barRendererRef.current?.resetSmoothing();
+          lineRendererRef.current?.resetSmoothing();
+          progressRef.current = 0;
+          setProgress(0);
+          renderFrame(0, 0.016, true);
+
+          const resolved = exporterRef.current.start(recCanvas, format, 60);
+          onRecordingChange(true);
+          isPlayingRef.current = true;
+          setIsPlaying(true);
+
+          const baseLabel =
+            resolved.format !== format
+              ? `${format.toUpperCase()}非対応のため ${resolved.format.toUpperCase()} で録画中...`
+              : format === 'mp4'
+                ? 'MP4 録画中 (互換モード)...'
+                : `${resolved.format.toUpperCase()} 録画中...`;
+          setExportNotice(
+            hasTaintedImg ? `${baseLabel}（CORS非対応の外部画像は代替表示）` : baseLabel
+          );
+        } catch (err) {
+          recordCanvasRef.current = null;
+          onRecordingChange(false);
+          const isSecurityErr = err instanceof DOMException && err.name === 'SecurityError';
+          setExportNotice(
+            isSecurityErr
+              ? '外部画像がCORS非対応のためブラウザの制約で録画できません（ローカル画像選択またはCORS許可URLをご使用ください）'
+              : err instanceof Error
+                ? err.message
+                : '録画を開始できませんでした'
+          );
+        }
+      },
+      [onRecordingChange, renderFrame]
+    );
 
     useImperativeHandle(
       ref,
       () => ({
         startRecording: (format: ExportFormat) => {
-          if (!exporterRef.current) return;
+          if (isRecordingRef.current || isMp4ExportingRef.current) return;
 
-          try {
-            // 録画専用のクリーンな Canvas を毎回新規作成し、Tainted Canvas による SecurityError を防ぐ
-            const recCanvas = document.createElement('canvas');
-            recCanvas.width = CANVAS_WIDTH;
-            recCanvas.height = CANVAS_HEIGHT;
-            recordCanvasRef.current = recCanvas;
+          // 録画専用のクリーンな Canvas を毎回新規作成し、Tainted Canvas による SecurityError を防ぐ
+          const recCanvas = document.createElement('canvas');
+          recCanvas.width = CANVAS_WIDTH;
+          recCanvas.height = CANVAS_HEIGHT;
 
-            barRendererRef.current?.resetSmoothing();
-            lineRendererRef.current?.resetSmoothing();
-            progressRef.current = 0;
-            setProgress(0);
-            renderFrame(0, 0.016, true);
+          const usedUrls = [
+            settings.common.backgroundImageUrl,
+            ...tableData.rows.map((row) => String(row[2] ?? '')),
+          ];
+          const hasTaintedImg = sharedImageCache.hasTainted(usedUrls);
 
-            const resolved = exporterRef.current.start(recCanvas, format, 60);
-            onRecordingChange(true);
-            isPlayingRef.current = true;
-            setIsPlaying(true);
-
-            const usedUrls = [
-              settings.common.backgroundImageUrl,
-              ...tableData.rows.map((row) => String(row[2] ?? '')),
-            ];
-            const hasTaintedImg = sharedImageCache.hasTainted(usedUrls);
-
-            const baseLabel =
-              resolved.format !== format
-                ? `${format.toUpperCase()}非対応のため ${resolved.format.toUpperCase()} で録画中...`
-                : `${resolved.format.toUpperCase()} 録画中...`;
-            setExportNotice(
-              hasTaintedImg
-                ? `${baseLabel}（CORS非対応の外部画像は代替表示）`
-                : baseLabel
-            );
-          } catch (err) {
-            recordCanvasRef.current = null;
-            onRecordingChange(false);
-            const isSecurityErr =
-              err instanceof DOMException && err.name === 'SecurityError';
-            setExportNotice(
-              isSecurityErr
-                ? '外部画像がCORS非対応のためブラウザの制約で録画できません（ローカル画像選択またはCORS許可URLをご使用ください）'
-                : err instanceof Error
-                  ? err.message
-                  : '録画を開始できませんでした'
-            );
+          if (format !== 'mp4') {
+            startMediaRecorder(format, recCanvas, hasTaintedImg);
+            return;
           }
+
+          isMp4ExportingRef.current = true;
+          isRecordingRef.current = true;
+          onRecordingChange(true);
+          isPlayingRef.current = false;
+          setIsPlaying(false);
+          mp4ControlRef.current = { stopRequested: false, aborted: false };
+          setExportNotice('MP4 エンコーダを準備中...');
+
+          void (async () => {
+            let handedOffToMediaRecorder = false;
+            try {
+              const probed = await WebCodecsMp4Exporter.probeConfig(
+                CANVAS_WIDTH,
+                CANVAS_HEIGHT,
+                30,
+                6_000_000
+              );
+              if (mp4ControlRef.current.aborted) return;
+
+              if (!probed) {
+                isMp4ExportingRef.current = false;
+                if (mp4ControlRef.current.stopRequested) {
+                  setExportNotice(null);
+                  return;
+                }
+                handedOffToMediaRecorder = true;
+                startMediaRecorder(format, recCanvas, hasTaintedImg);
+                return;
+              }
+
+              const mp4Exporter = mp4ExporterRef.current;
+              if (!mp4Exporter) {
+                throw new Error('MP4 エクスポータの初期化に失敗しました');
+              }
+
+              recordCanvasRef.current = recCanvas;
+              barRendererRef.current?.resetSmoothing();
+              lineRendererRef.current?.resetSmoothing();
+              progressRef.current = 0;
+              setProgress(0);
+
+              const fps = 30;
+              const dt = 1 / fps;
+              const totalFrames = Math.max(1, Math.round(schedule.totalDurationSec * fps));
+
+              mp4Exporter.start(
+                CANVAS_WIDTH,
+                CANVAS_HEIGHT,
+                fps,
+                probed.videoConfig,
+                probed.audioConfig
+              );
+
+              for (let i = 0; i <= totalFrames; i++) {
+                if (mp4ControlRef.current.aborted) {
+                  mp4Exporter.abort();
+                  return;
+                }
+                if (mp4ControlRef.current.stopRequested && i > 0) break;
+
+                const prog = i / totalFrames;
+                progressRef.current = prog;
+                renderFrame(prog, dt, i === 0);
+                await mp4Exporter.addCanvasFrame(recCanvas, i);
+
+                if (mp4ControlRef.current.aborted) {
+                  mp4Exporter.abort();
+                  return;
+                }
+
+                if (i === 0 || i === totalFrames || i % 3 === 0) {
+                  setProgress(prog);
+                  const baseLabel = `MP4 作成中 ${Math.round(prog * 100)}%`;
+                  setExportNotice(
+                    hasTaintedImg
+                      ? `${baseLabel}（CORS非対応の外部画像は代替表示）`
+                      : baseLabel
+                  );
+                  await new Promise<void>((r) => requestAnimationFrame(() => r()));
+                }
+              }
+
+              setExportNotice('MP4 ファイルを生成中...');
+              const { blob, extension } = await mp4Exporter.finish();
+              if (mp4ControlRef.current.aborted) return;
+
+              const filename = buildExportFilename(extension);
+              triggerVideoDownload(blob, filename);
+              setExportNotice(`動画を保存しました (${filename})`);
+              window.setTimeout(() => setExportNotice(null), 4000);
+            } catch (err) {
+              mp4ExporterRef.current?.abort();
+              if (!mp4ControlRef.current.aborted) {
+                setExportNotice(
+                  err instanceof Error ? err.message : 'MP4 の作成に失敗しました'
+                );
+              }
+            } finally {
+              if (!handedOffToMediaRecorder) {
+                isMp4ExportingRef.current = false;
+                recordCanvasRef.current = null;
+                isRecordingRef.current = false;
+                onRecordingChange(false);
+              }
+            }
+          })();
         },
         stopRecording: () => {
+          if (isMp4ExportingRef.current) {
+            mp4ControlRef.current.stopRequested = true;
+            return;
+          }
           void finishRecording();
         },
       }),
-      [finishRecording, onRecordingChange, renderFrame, settings.common.backgroundImageUrl, tableData.rows]
+      [
+        buildExportFilename,
+        finishRecording,
+        onRecordingChange,
+        renderFrame,
+        schedule.totalDurationSec,
+        settings.common.backgroundImageUrl,
+        startMediaRecorder,
+        tableData.rows,
+      ]
     );
 
     // モード・再生範囲切り替え時にレンダラ補間状態をリセットし即再描画
     useEffect(() => {
+      if (isMp4ExportingRef.current) return;
       barRendererRef.current?.resetSmoothing();
       lineRendererRef.current?.resetSmoothing();
       snapNextFrameRef.current = true;
@@ -317,13 +463,14 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
 
     // 静止中もデータ・設定・シーク変更・アイコン読込完了で即座に再描画
     useEffect(() => {
+      if (isMp4ExportingRef.current) return;
       renderFrame(progress, 0.016, snapNextFrameRef.current);
       snapNextFrameRef.current = false;
     }, [progress, renderFrame]);
 
     useEffect(() => {
       const unsubscribe = sharedImageCache.subscribe(() => {
-        if (!isPlayingRef.current) {
+        if (!isPlayingRef.current && !isMp4ExportingRef.current) {
           renderFrame(progressRef.current, 0.016, true);
         }
       });
@@ -344,7 +491,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
           common.axisFont,
         ],
         () => {
-          if (!isPlayingRef.current) {
+          if (!isPlayingRef.current && !isMp4ExportingRef.current) {
             renderFrame(progressRef.current, 0.016, true);
           }
         }
@@ -365,7 +512,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
       const fontSet = typeof document !== 'undefined' ? document.fonts : undefined;
       if (!fontSet?.addEventListener) return;
       const handleLoadingDone = () => {
-        if (!isPlayingRef.current) {
+        if (!isPlayingRef.current && !isMp4ExportingRef.current) {
           renderFrame(progressRef.current, 0.016, true);
         }
       };
@@ -443,6 +590,8 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
         if (endHoldTimerRef.current !== null) {
           window.clearTimeout(endHoldTimerRef.current);
         }
+        mp4ControlRef.current.aborted = true;
+        mp4ExporterRef.current?.abort();
         exporterRef.current?.abort();
       };
     }, []);
