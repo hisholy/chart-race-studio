@@ -75,7 +75,7 @@ export function Header({
             <h1 className="text-sm font-bold tracking-tight text-slate-100">
               Chart Race Studio
             </h1>
-            <p className="text-[10px] text-slate-400">Bar &amp; Line 統合スタジオ</p>
+            <p className="font-mono text-[10px] text-slate-400">Ver.{__APP_VERSION__}</p>
           </div>
         </div>
 

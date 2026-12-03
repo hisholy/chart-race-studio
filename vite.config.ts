@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import pkg from './package.json';
 
 function isBlockedHostname(hostname: string): boolean {
   const lower = hostname.toLowerCase();
@@ -104,5 +105,8 @@ function devImageProxyPlugin(): Plugin {
 
 export default defineConfig({
   base: '/chart-race-studio/',
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
   plugins: [react(), tailwindcss(), devImageProxyPlugin()],
 });
