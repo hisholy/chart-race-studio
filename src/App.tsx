@@ -221,7 +221,7 @@ export function App() {
     initialRef.current.savedAt
   );
   const [saveFlash, setSaveFlash] = useState(false);
-  const [exportFormat, setExportFormat] = useState<ExportFormat>('webm');
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('mp4');
   const [isRecording, setIsRecording] = useState(false);
 
   const initialLayoutRef = useRef<LayoutState | null>(null);
@@ -702,6 +702,7 @@ export function App() {
           <PreviewStage
             ref={stageRef}
             mode={mode}
+            contentName={currentDisplayName}
             tableData={tableData}
             settings={settings}
             isRecording={isRecording}

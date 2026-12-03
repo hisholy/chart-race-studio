@@ -31,6 +31,7 @@ export interface PreviewStageHandle {
 
 interface PreviewStageProps {
   mode: ChartMode;
+  contentName: string;
   tableData: TableData;
   settings: StudioSettings;
   isRecording: boolean;
@@ -44,9 +45,23 @@ function formatTimeCode(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function sanitizeFilenameBase(rawName: string, fallback: string): string {
+  const cleaned = rawName
+    .trim()
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_')
+    .replace(/[. ]+$/g, '')
+    .trim();
+  return cleaned || fallback;
+}
+
+function formatLocalTimestamp(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
 export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
   function PreviewStage(
-    { mode, tableData, settings, isRecording, onRecordingChange },
+    { mode, contentName, tableData, settings, isRecording, onRecordingChange },
     ref
   ) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -220,8 +235,9 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
       try {
         const { blob, extension } = await exporterRef.current.stop();
         recordCanvasRef.current = null;
-        const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-        const filename = `chart-race-${mode}-${timestamp}.${extension}`;
+        const baseName = sanitizeFilenameBase(contentName, `chart-race-${mode}`);
+        const timestamp = formatLocalTimestamp(new Date());
+        const filename = `${baseName}_${timestamp}.${extension}`;
         triggerVideoDownload(blob, filename);
         setExportNotice(`動画を保存しました (${filename})`);
         window.setTimeout(() => setExportNotice(null), 4000);
@@ -229,7 +245,7 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
         recordCanvasRef.current = null;
         setExportNotice(err instanceof Error ? err.message : '動画の保存に失敗しました');
       }
-    }, [mode, onRecordingChange]);
+    }, [contentName, mode, onRecordingChange]);
 
     useImperativeHandle(
       ref,
