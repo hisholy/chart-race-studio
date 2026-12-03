@@ -176,6 +176,7 @@ export class LineRaceRenderer {
       common.axisFont,
       '600'
     );
+    const axisTextColor = common.axisColor?.trim() || theme.mutedText;
     ctx.save();
     if (line.showGrid) {
       if (isRankMode) {
@@ -188,7 +189,7 @@ export class LineRaceRenderer {
           ctx.lineWidth = 1;
           ctx.stroke();
 
-          ctx.fillStyle = theme.mutedText;
+          ctx.fillStyle = axisTextColor;
           ctx.font = axisFontStr;
           ctx.textAlign = 'right';
           ctx.textBaseline = 'middle';
@@ -208,7 +209,7 @@ export class LineRaceRenderer {
           ctx.lineWidth = isZero ? 1.8 : 1;
           ctx.stroke();
 
-          ctx.fillStyle = theme.mutedText;
+          ctx.fillStyle = axisTextColor;
           ctx.font = axisFontStr;
           ctx.textAlign = 'right';
           ctx.textBaseline = 'middle';
@@ -248,7 +249,7 @@ export class LineRaceRenderer {
         ctx.stroke();
       }
 
-      ctx.fillStyle = theme.mutedText;
+      ctx.fillStyle = axisTextColor;
       ctx.font = axisFontStr;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
@@ -372,7 +373,8 @@ export class LineRaceRenderer {
             measured.image,
             item.name,
             item.color,
-            iconShape
+            iconShape,
+            cleanOnly
           );
         } else {
           drawBarIcon(
@@ -384,7 +386,8 @@ export class LineRaceRenderer {
             null,
             item.name,
             item.color,
-            iconShape
+            iconShape,
+            cleanOnly
           );
         }
       }

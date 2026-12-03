@@ -172,7 +172,7 @@ const FONT_BY_VALUE = new Map<string, FontOption>(
   ALL_FONT_OPTIONS.map((opt) => [opt.value, opt])
 );
 
-const injectedGoogleFamilies = new Set<string>();
+const stylesheetPromises = new Map<string, Promise<void>>();
 const resolvedFontValues = new Set<string>();
 
 /**
@@ -201,12 +201,12 @@ export function ensureFontsLoaded(
   const uniqueValues = Array.from(new Set(fontValues.map((v) => v.trim()).filter(Boolean)));
   const familiesToInject: string[] = [];
   const valuesToAwait: string[] = [];
+  const requiredStylesheets = new Set<Promise<void>>();
 
   for (const val of uniqueValues) {
     const opt = FONT_BY_VALUE.get(val);
     if (!opt?.googleFamily) continue;
-    if (!injectedGoogleFamilies.has(opt.googleFamily)) {
-      injectedGoogleFamilies.add(opt.googleFamily);
+    if (!stylesheetPromises.has(opt.googleFamily)) {
       familiesToInject.push(opt.googleFamily);
     }
     if (!resolvedFontValues.has(val)) {
@@ -219,20 +219,49 @@ export function ensureFontsLoaded(
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = `https://fonts.googleapis.com/css2?${query}&display=swap`;
+
+    const batchPromise = new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve();
+      };
+      const timer = window.setTimeout(done, 5000);
+      link.addEventListener('load', done, { once: true });
+      link.addEventListener('error', done, { once: true });
+    });
+
+    for (const family of familiesToInject) {
+      stylesheetPromises.set(family, batchPromise);
+    }
     document.head.appendChild(link);
   }
 
   if (valuesToAwait.length === 0 || !document.fonts?.load) return;
 
-  const loadTasks = valuesToAwait.flatMap((val) => [
-    document.fonts.load(`400 20px ${val}`).catch(() => []),
-    document.fonts.load(`700 20px ${val}`).catch(() => []),
-  ]);
-
-  void Promise.allSettled(loadTasks).then(() => {
-    for (const val of valuesToAwait) {
-      resolvedFontValues.add(val);
+  for (const val of valuesToAwait) {
+    const opt = FONT_BY_VALUE.get(val);
+    if (opt?.googleFamily) {
+      const p = stylesheetPromises.get(opt.googleFamily);
+      if (p) requiredStylesheets.add(p);
     }
-    onLoaded?.();
+  }
+
+  void Promise.all(Array.from(requiredStylesheets)).then(() => {
+    const sampleText = '0123456789Aaあア漢';
+    const loadTasks = valuesToAwait.flatMap((val) => [
+      document.fonts.load(`400 20px ${val}`, sampleText).catch(() => []),
+      document.fonts.load(`700 20px ${val}`, sampleText).catch(() => []),
+      document.fonts.load(`800 20px ${val}`, sampleText).catch(() => []),
+    ]);
+
+    return Promise.allSettled(loadTasks).then(() => {
+      for (const val of valuesToAwait) {
+        resolvedFontValues.add(val);
+      }
+      onLoaded?.();
+    });
   });
 }

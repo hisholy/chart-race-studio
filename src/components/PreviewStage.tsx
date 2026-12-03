@@ -344,6 +344,21 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
       renderFrame,
     ]);
 
+    // Canvas 描画時に追加の unicode-range サブセットが後から読み込まれた場合も静止プレビューを再描画
+    useEffect(() => {
+      const fontSet = typeof document !== 'undefined' ? document.fonts : undefined;
+      if (!fontSet?.addEventListener) return;
+      const handleLoadingDone = () => {
+        if (!isPlayingRef.current) {
+          renderFrame(progressRef.current, 0.016, true);
+        }
+      };
+      fontSet.addEventListener('loadingdone', handleLoadingDone);
+      return () => {
+        fontSet.removeEventListener('loadingdone', handleLoadingDone);
+      };
+    }, [renderFrame]);
+
     // 60fps requestAnimationFrame 再生ループ
     useEffect(() => {
       if (!isPlaying) return;

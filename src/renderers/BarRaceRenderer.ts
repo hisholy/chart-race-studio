@@ -90,14 +90,8 @@ export class BarRaceRenderer {
         paddedMin = -10;
       } else {
         const rawSpan = Math.max(1e-6, targetMax - targetMin);
-        paddedMax =
-          targetMax > 0
-            ? targetMax + rawSpan * 0.08
-            : Math.max(10, Math.abs(targetMin) * 0.2);
-        paddedMin =
-          targetMin < 0
-            ? targetMin - rawSpan * 0.08
-            : -Math.max(10, Math.abs(targetMax) * 0.2);
+        paddedMax = targetMax > 0 ? targetMax + rawSpan * 0.08 : 0;
+        paddedMin = targetMin < 0 ? targetMin - rawSpan * 0.08 : 0;
       }
     } else {
       if (targetMax <= targetMin) {
@@ -191,7 +185,7 @@ export class BarRaceRenderer {
       (bar.showValues ? 112 : 20);
     const labelPad = bar.showLabels ? 220 : 20;
 
-    const leftPadding = useNegativeLayout ? outsideTailPad : labelPad;
+    const leftPadding = useNegativeLayout ? Math.max(outsideTailPad, labelPad) : labelPad;
     const rightPadding = usePositiveLayout ? outsideTailPad : labelPad;
     const axisTopPad = bar.showValueAxis ? 32 : 8;
 
@@ -221,7 +215,7 @@ export class BarRaceRenderer {
         ctx.lineWidth = isZero && bar.showZeroAxis ? 2 : 1;
         ctx.stroke();
 
-        ctx.fillStyle = theme.mutedText;
+        ctx.fillStyle = common.axisColor?.trim() || theme.mutedText;
         ctx.font = buildCanvasFont(
           common.axisFontWeight ?? 'bold',
           common.axisFontSize ?? 14,
@@ -250,7 +244,7 @@ export class BarRaceRenderer {
     ctx.restore();
 
     const slotH = chartH / topN;
-    const barH = Math.max(10, slotH - bar.barGap);
+    const barH = Math.min(Math.max(2, slotH - 1), Math.max(4, slotH - bar.barGap));
 
     const candidates = frame.items
       .filter((item) => (this.visualRanks.get(item.id) ?? item.rank) < topN + 0.85)
@@ -291,7 +285,7 @@ export class BarRaceRenderer {
       // バー内側先端アイコン（バー領域にクリップしてゼロ軸跨ぎを防ぐ）
       if (
         hasBar &&
-        Math.abs(barW) > 2 &&
+        Math.abs(barW) > 6 &&
         bar.showIcons &&
         measured.hasUrl &&
         bar.iconPosition === 'inside'
@@ -311,7 +305,8 @@ export class BarRaceRenderer {
             measured.image,
             item.name,
             item.color,
-            iconShape
+            iconShape,
+            cleanOnly
           );
         }
         ctx.restore();
@@ -355,7 +350,8 @@ export class BarRaceRenderer {
           measured.image,
           item.name,
           item.color,
-          iconShape
+          iconShape,
+          cleanOnly
         );
         valueOffset = gap + measured.width + gap;
       }
@@ -406,7 +402,7 @@ export class BarRaceRenderer {
     const { common, bar } = settings;
     const useNegativeLayout = hasGlobalNegative || domainMin < -1e-6;
     const leftAxisW = bar.showValueAxis ? 100 : 18;
-    const bottomLabelH = bar.showLabels && !useNegativeLayout ? 48 : 24;
+    const bottomLabelH = bar.showLabels ? 48 : 24;
     const topPad = 48;
 
     const chartX = plotRect.x + leftAxisW;
@@ -435,7 +431,7 @@ export class BarRaceRenderer {
         ctx.lineWidth = isZero && bar.showZeroAxis ? 2 : 1;
         ctx.stroke();
 
-        ctx.fillStyle = theme.mutedText;
+        ctx.fillStyle = common.axisColor?.trim() || theme.mutedText;
         ctx.font = buildCanvasFont(
           common.axisFontWeight ?? 'bold',
           common.axisFontSize ?? 14,
@@ -463,7 +459,7 @@ export class BarRaceRenderer {
     ctx.restore();
 
     const slotW = chartW / topN;
-    const barW = Math.max(12, slotW - bar.barGap);
+    const barW = Math.min(Math.max(2, slotW - 1), Math.max(4, slotW - bar.barGap));
 
     const candidates = frame.items
       .filter((item) => (this.visualRanks.get(item.id) ?? item.rank) < topN + 0.85)
@@ -502,7 +498,7 @@ export class BarRaceRenderer {
 
       if (
         hasBar &&
-        Math.abs(barH) > 2 &&
+        Math.abs(barH) > gap &&
         bar.showIcons &&
         measured.hasUrl &&
         bar.iconPosition === 'inside'
@@ -521,7 +517,8 @@ export class BarRaceRenderer {
             measured.image,
             item.name,
             item.color,
-            iconShape
+            iconShape,
+            cleanOnly
           );
         }
         ctx.restore();
@@ -540,7 +537,8 @@ export class BarRaceRenderer {
           measured.image,
           item.name,
           item.color,
-          iconShape
+          iconShape,
+          cleanOnly
         );
         valueOffset = gap + measured.height + gap;
       }

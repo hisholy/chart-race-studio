@@ -749,6 +749,7 @@ export function App() {
                 mode={mode}
                 settings={settings}
                 timeLabels={tableData.columns.slice(3)}
+                rowCount={tableData.rows.length}
                 onChangeSettings={setSettings}
                 onResetSettings={handleResetSettings}
                 onCollapse={() => setRightCollapsed(true)}

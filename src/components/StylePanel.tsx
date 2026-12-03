@@ -19,6 +19,7 @@ interface StylePanelProps {
   mode: ChartMode;
   settings: StudioSettings;
   timeLabels: string[];
+  rowCount: number;
   onChangeSettings: (next: StudioSettings) => void;
   onResetSettings: () => void;
   onCollapse?: () => void;
@@ -280,6 +281,7 @@ export function StylePanel({
   mode,
   settings,
   timeLabels,
+  rowCount,
   onChangeSettings,
   onResetSettings,
   onCollapse,
@@ -537,6 +539,10 @@ export function StylePanel({
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  const maxTopN = Math.max(1, rowCount);
+  const minTopN = Math.min(3, maxTopN);
+  const displayTopN = Math.max(minTopN, Math.min(maxTopN, settings.bar.topN));
+
   return (
     <aside className="flex h-full w-full flex-col border-l border-slate-800 bg-slate-900/70">
       {/* パネルヘッダー */}
@@ -609,15 +615,18 @@ export function StylePanel({
               <div>
                 <div className="mb-1 flex justify-between text-[11px]">
                   <span className="text-slate-400">上位表示件数</span>
-                  <span className="font-mono text-slate-200">{bar.topN} 件</span>
+                  <span className="font-mono text-slate-200">
+                    {displayTopN} / {maxTopN} 件
+                  </span>
                 </div>
                 <input
                   type="range"
-                  min={3}
-                  max={20}
-                  value={bar.topN}
+                  min={minTopN}
+                  max={maxTopN}
+                  value={displayTopN}
+                  disabled={maxTopN <= minTopN}
                   onChange={(e) => updateBar('topN', Number(e.target.value))}
-                  className="w-full accent-indigo-500"
+                  className="w-full accent-indigo-500 disabled:opacity-50"
                 />
               </div>
 
@@ -747,9 +756,9 @@ export function StylePanel({
               </p>
             </AccordionSection>
 
-            {/* Bar 4. 横軸 */}
+            {/* Bar 4. 横軸 / 縦軸 */}
             <AccordionSection
-              title="横軸"
+              title={bar.orientation === 'vertical' ? '縦軸' : '横軸'}
               isOpen={openSection === 'bar-axis'}
               onToggle={() => toggleSection('bar-axis')}
             >
@@ -772,6 +781,8 @@ export function StylePanel({
                   size={common.axisFontSize ?? 14}
                   onChangeSize={(v) => updateCommon('axisFontSize', v)}
                   sizeOptions={[10, 12, 14, 16, 18, 20]}
+                  color={common.axisColor}
+                  onChangeColor={(v) => updateCommon('axisColor', v)}
                 />
               )}
             </AccordionSection>
@@ -955,6 +966,8 @@ export function StylePanel({
                 size={common.axisFontSize ?? 14}
                 onChangeSize={(v) => updateCommon('axisFontSize', v)}
                 sizeOptions={[10, 12, 14, 16, 18, 20]}
+                color={common.axisColor}
+                onChangeColor={(v) => updateCommon('axisColor', v)}
               />
             </AccordionSection>
           </>

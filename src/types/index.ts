@@ -61,6 +61,7 @@ export interface CommonStyleSettings {
   axisFont: string;
   axisFontWeight: FontWeightOption;
   axisFontSize: number;
+  axisColor: string;
   rangeStartIndex: number | null;
   rangeEndIndex: number | null;
   secondsPerStep: number;

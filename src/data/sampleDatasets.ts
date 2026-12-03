@@ -70,6 +70,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
     axisFont: 'system-ui, -apple-system, sans-serif',
     axisFontWeight: 'bold',
     axisFontSize: 14,
+    axisColor: '',
     rangeStartIndex: null,
     rangeEndIndex: null,
     secondsPerStep: 1.0,

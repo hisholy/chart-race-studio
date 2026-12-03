@@ -375,6 +375,23 @@ export function measureBarIcon(
   return { width: size, height: size, image: null, hasUrl: true };
 }
 
+let previewCircleScratchCanvas: HTMLCanvasElement | null = null;
+let cleanCircleScratchCanvas: HTMLCanvasElement | null = null;
+
+function getCircleIconScratchCanvas(cleanOnly: boolean): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  if (cleanOnly) {
+    if (!cleanCircleScratchCanvas) {
+      cleanCircleScratchCanvas = document.createElement('canvas');
+    }
+    return cleanCircleScratchCanvas;
+  }
+  if (!previewCircleScratchCanvas) {
+    previewCircleScratchCanvas = document.createElement('canvas');
+  }
+  return previewCircleScratchCanvas;
+}
+
 /**
  * バー・ライン用アイコンを描画する。
  * shape === 'original': 透過PNG等をそのまま（アスペクト比維持）描画
@@ -389,7 +406,8 @@ export function drawBarIcon(
   image: HTMLImageElement | null,
   fallbackName: string,
   fallbackColor: string,
-  shape: IconShape = 'original'
+  shape: IconShape = 'original',
+  cleanOnly = false
 ): void {
   if (width <= 1 || height <= 1) return;
 
@@ -401,27 +419,76 @@ export function drawBarIcon(
   if (hasValidImage && image) {
     if (shape === 'circle') {
       const r = Math.min(width, height) / 2;
-      const cx = x + width / 2;
-      const cy = y + height / 2;
+      const strokeW = Math.max(1.8, Math.min(3.5, r * 0.1));
       const nw = image.naturalWidth || image.width || width;
       const nh = image.naturalHeight || image.height || height;
       const scale = Math.max((r * 2) / nw, (r * 2) / nh);
       const drawW = nw * scale;
       const drawH = nh * scale;
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.clip();
-      ctx.drawImage(image, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
-      ctx.restore();
+      const scratch = getCircleIconScratchCanvas(cleanOnly);
+      const sctx = scratch?.getContext('2d') ?? null;
 
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(1.8, Math.min(3.5, r * 0.1));
-      ctx.stroke();
+      if (scratch && sctx) {
+        const pad = Math.ceil(strokeW) + 2;
+        const scaleFactor = 2;
+        const pixelW = Math.max(1, Math.ceil((width + pad * 2) * scaleFactor));
+        const pixelH = Math.max(1, Math.ceil((height + pad * 2) * scaleFactor));
+
+        if (scratch.width < pixelW) scratch.width = pixelW;
+        if (scratch.height < pixelH) scratch.height = pixelH;
+
+        const cx = pad + width / 2;
+        const cy = pad + height / 2;
+
+        sctx.setTransform(1, 0, 0, 1, 0, 0);
+        sctx.clearRect(0, 0, pixelW, pixelH);
+        sctx.save();
+        sctx.setTransform(scaleFactor, 0, 0, scaleFactor, 0, 0);
+
+        sctx.save();
+        sctx.beginPath();
+        sctx.arc(cx, cy, r, 0, Math.PI * 2);
+        sctx.closePath();
+        sctx.clip();
+        sctx.drawImage(image, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
+        sctx.restore();
+
+        sctx.beginPath();
+        sctx.arc(cx, cy, r, 0, Math.PI * 2);
+        sctx.strokeStyle = '#ffffff';
+        sctx.lineWidth = strokeW;
+        sctx.stroke();
+        sctx.restore();
+
+        ctx.drawImage(
+          scratch,
+          0,
+          0,
+          pixelW,
+          pixelH,
+          x - pad,
+          y - pad,
+          pixelW / scaleFactor,
+          pixelH / scaleFactor
+        );
+      } else {
+        const cx = x + width / 2;
+        const cy = y + height / 2;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(image, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = strokeW * 2;
+        ctx.stroke();
+        ctx.restore();
+      }
     } else {
       ctx.drawImage(image, x, y, width, height);
     }
