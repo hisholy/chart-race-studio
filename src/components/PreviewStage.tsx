@@ -231,9 +231,10 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
 
     const buildExportFilename = useCallback(
       (extension: string) => {
-        const baseName = sanitizeFilenameBase(contentName, `chart-race-${mode}`);
+        const modeLabel = mode === 'bar' ? 'Bar-Chart' : 'Line-Chart';
+        const baseName = sanitizeFilenameBase(contentName, 'chart-race');
         const timestamp = formatLocalTimestamp(new Date());
-        return `${baseName}_${timestamp}.${extension}`;
+        return `${baseName}_${modeLabel}_${timestamp}.${extension}`;
       },
       [contentName, mode]
     );

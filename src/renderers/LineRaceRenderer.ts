@@ -374,7 +374,8 @@ export class LineRaceRenderer {
             item.name,
             item.color,
             iconShape,
-            cleanOnly
+            cleanOnly,
+            item.color
           );
         } else {
           drawBarIcon(

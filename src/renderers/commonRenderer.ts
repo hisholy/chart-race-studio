@@ -407,7 +407,8 @@ export function drawBarIcon(
   fallbackName: string,
   fallbackColor: string,
   shape: IconShape = 'original',
-  cleanOnly = false
+  cleanOnly = false,
+  circleBackgroundColor?: string
 ): void {
   if (width <= 1 || height <= 1) return;
 
@@ -451,6 +452,10 @@ export function drawBarIcon(
         sctx.arc(cx, cy, r, 0, Math.PI * 2);
         sctx.closePath();
         sctx.clip();
+        if (circleBackgroundColor) {
+          sctx.fillStyle = circleBackgroundColor;
+          sctx.fill();
+        }
         sctx.drawImage(image, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
         sctx.restore();
 
@@ -481,6 +486,10 @@ export function drawBarIcon(
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.closePath();
         ctx.clip();
+        if (circleBackgroundColor) {
+          ctx.fillStyle = circleBackgroundColor;
+          ctx.fill();
+        }
         ctx.drawImage(image, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
