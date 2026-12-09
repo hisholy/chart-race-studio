@@ -131,7 +131,13 @@ export function DataPanel({
     const nextCols = [...tableData.columns, nextLabel];
     const nextRows = tableData.rows.map((row) => {
       const lastVal = row[row.length - 1];
-      return [...row, typeof lastVal === 'number' ? lastVal : 0];
+      const nextVal =
+        lastVal === '' || lastVal == null
+          ? ''
+          : typeof lastVal === 'number'
+            ? lastVal
+            : 0;
+      return [...row, nextVal];
     });
     onChangeTableData({ columns: nextCols, rows: nextRows });
   };
@@ -354,7 +360,7 @@ export function DataPanel({
                   {/* 4列目以降: 時系列数値 */}
                   {tableData.columns.slice(3).map((_, timeIdx) => {
                     const colIdx = timeIdx + 3;
-                    const cellVal = row[colIdx] ?? 0;
+                    const cellVal = row[colIdx] ?? '';
                     return (
                       <td key={colIdx} className="border-r border-slate-800/60 p-0.5">
                         <input

@@ -93,14 +93,15 @@ export class LineRaceRenderer {
     const stepToX = (idx: number) => chartX + ((idx - windowStart) / windowSpan) * chartW;
 
     const isRankMode = line.target === 'rank';
-    const itemCount = frame.items.length;
+    const activeItems = frame.items.filter((item) => item.isActive);
+    const rankCount = Math.max(1, activeItems.length);
 
     let domainMin = 0;
     let domainMax = 100;
 
     if (isRankMode) {
       domainMin = 0;
-      domainMax = Math.max(1, itemCount - 1);
+      domainMax = Math.max(1, rankCount - 1);
     } else {
       let targetMin = frame.currentMin < 0 ? frame.currentMin : 0;
       let targetMax = frame.currentMax;
@@ -112,18 +113,27 @@ export class LineRaceRenderer {
         const wCeil = Math.min(maxStepIndex, wFloor + 1);
         const wFrac = Math.max(0, Math.min(1, windowStart - wFloor));
 
-        for (const item of frame.items) {
+        for (const item of activeItems) {
           const hist = item.historyValues;
           if (hist.length === 0) continue;
           if (wFloor < hist.length) {
             const v0 = hist[wFloor];
             const v1 = wCeil < hist.length ? hist[wCeil] : v0;
-            const leftInterp = v0 + (v1 - v0) * wFrac;
-            if (leftInterp < winMin) winMin = leftInterp;
-            if (leftInterp > winMax) winMax = leftInterp;
+            if (v0 !== null && v1 !== null) {
+              const leftInterp = v0 + (v1 - v0) * wFrac;
+              if (leftInterp < winMin) winMin = leftInterp;
+              if (leftInterp > winMax) winMax = leftInterp;
+            } else if (v0 !== null) {
+              if (v0 < winMin) winMin = v0;
+              if (v0 > winMax) winMax = v0;
+            } else if (v1 !== null) {
+              if (v1 < winMin) winMin = v1;
+              if (v1 > winMax) winMax = v1;
+            }
           }
           for (let i = wCeil; i < hist.length; i++) {
             const v = hist[i];
+            if (v === null) continue;
             if (v < winMin) winMin = v;
             if (v > winMax) winMax = v;
           }
@@ -180,7 +190,7 @@ export class LineRaceRenderer {
     ctx.save();
     if (line.showGrid) {
       if (isRankMode) {
-        for (let r = 0; r < itemCount; r++) {
+        for (let r = 0; r < activeItems.length; r++) {
           const ty = valueToY(r);
           ctx.beginPath();
           ctx.moveTo(chartX, ty);
@@ -272,25 +282,37 @@ export class LineRaceRenderer {
     drawTimeCounter(ctx, width, height, plotRect, frame.currentTimeLabel, common);
 
     // 各系列の軌跡を描画（下位から描いて上位が前面に来るように）
-    const drawOrder = [...frame.items].sort((a, b) => b.rank - a.rank);
+    const drawOrder = [...activeItems].sort((a, b) => b.rank - a.rank);
     const endLabels: EndLabelTarget[] = [];
 
     for (const item of drawOrder) {
-      const seriesPoints: { x: number; y: number; stepIdx: number }[] = [];
+      const segments: { x: number; y: number; stepIdx: number }[][] = [];
+      let currentSeg: { x: number; y: number; stepIdx: number }[] = [];
       const history = isRankMode ? item.historyRanks : item.historyValues;
 
       for (let i = 0; i < history.length; i++) {
+        const val = history[i];
+        if (val === null) {
+          if (currentSeg.length > 0) {
+            segments.push(currentSeg);
+            currentSeg = [];
+          }
+          continue;
+        }
         const isLastInterpolated =
           i === history.length - 1 && history.length - 1 > Math.floor(frame.exactIndex);
         const stepIdx = isLastInterpolated ? frame.exactIndex : i;
-        seriesPoints.push({
+        currentSeg.push({
           x: stepToX(stepIdx),
-          y: valueToY(history[i]),
+          y: valueToY(val),
           stepIdx,
         });
       }
+      if (currentSeg.length > 0) {
+        segments.push(currentSeg);
+      }
 
-      if (seriesPoints.length === 0) continue;
+      if (segments.length === 0) continue;
 
       // 線の描画（ウィンドウ領域へクリップ＋過去軌跡フェード対応）
       ctx.save();
@@ -308,37 +330,40 @@ export class LineRaceRenderer {
       ctx.lineWidth = line.lineWidth;
       ctx.strokeStyle = item.color;
 
-      if (seriesPoints.length === 1) {
-        ctx.beginPath();
-        ctx.arc(seriesPoints[0].x, seriesPoints[0].y, line.lineWidth / 2, 0, Math.PI * 2);
-        ctx.fillStyle = item.color;
-        ctx.fill();
-      } else if (!line.trailFade || line.trailFadeStrength <= 0.01) {
-        ctx.beginPath();
-        ctx.moveTo(seriesPoints[0].x, seriesPoints[0].y);
-        for (let i = 1; i < seriesPoints.length; i++) {
-          ctx.lineTo(seriesPoints[i].x, seriesPoints[i].y);
-        }
-        ctx.stroke();
-      } else {
-        const strength = Math.max(0, Math.min(1, line.trailFadeStrength));
-        const activeSpan = Math.max(1e-6, frame.exactIndex - windowStart);
-        for (let i = 0; i < seriesPoints.length - 1; i++) {
-          const p0 = seriesPoints[i];
-          const p1 = seriesPoints[i + 1];
-          if (p1.x < chartX - 2) continue;
-          const ratio = Math.max(0, Math.min(1, (p1.stepIdx - windowStart) / activeSpan));
-          const alpha = 1 - strength + strength * Math.pow(ratio, 1.4);
-          ctx.globalAlpha = Math.max(0.08, Math.min(1, alpha));
+      for (const segPoints of segments) {
+        if (segPoints.length === 1) {
           ctx.beginPath();
-          ctx.moveTo(p0.x, p0.y);
-          ctx.lineTo(p1.x, p1.y);
+          ctx.arc(segPoints[0].x, segPoints[0].y, line.lineWidth / 2, 0, Math.PI * 2);
+          ctx.fillStyle = item.color;
+          ctx.fill();
+        } else if (!line.trailFade || line.trailFadeStrength <= 0.01) {
+          ctx.beginPath();
+          ctx.moveTo(segPoints[0].x, segPoints[0].y);
+          for (let i = 1; i < segPoints.length; i++) {
+            ctx.lineTo(segPoints[i].x, segPoints[i].y);
+          }
           ctx.stroke();
+        } else {
+          const strength = Math.max(0, Math.min(1, line.trailFadeStrength));
+          const activeSpan = Math.max(1e-6, frame.exactIndex - windowStart);
+          for (let i = 0; i < segPoints.length - 1; i++) {
+            const p0 = segPoints[i];
+            const p1 = segPoints[i + 1];
+            if (p1.x < chartX - 2) continue;
+            const ratio = Math.max(0, Math.min(1, (p1.stepIdx - windowStart) / activeSpan));
+            const alpha = 1 - strength + strength * Math.pow(ratio, 1.4);
+            ctx.globalAlpha = Math.max(0.08, Math.min(1, alpha));
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
         }
       }
       ctx.restore();
 
-      const tip = seriesPoints[seriesPoints.length - 1];
+      const lastSeg = segments[segments.length - 1];
+      const tip = lastSeg[lastSeg.length - 1];
 
       // 終端ドット
       if (line.showEndDot) {

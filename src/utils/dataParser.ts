@@ -2,17 +2,24 @@ import { DEFAULT_COLOR_PALETTE, makeBadgeIcon } from '../data/sampleDatasets';
 import type { TableData } from '../types';
 
 /**
- * 数値変換（カンマ区切り・全角スペース・空白などを安全に吸収）
+ * 数値変換（ブランク・無効値は null、有効数値（0 を含む）は number を返す）
+ */
+export function parseOptionalNumeric(val: string | number | undefined | null): number | null {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : null;
+  }
+  if (val == null) return null;
+  const cleaned = String(val).trim().replace(/,/g, '');
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+
+/**
+ * 数値変換（カンマ区切り・全角スペース・空白などを安全に吸収、ブランクは 0）
  */
 export function toNumeric(val: string | number | undefined): number {
-  if (typeof val === 'number') {
-    return Number.isFinite(val) ? val : 0;
-  }
-  if (val == null) return 0;
-  const cleaned = String(val).trim().replace(/,/g, '');
-  if (!cleaned) return 0;
-  const num = Number(cleaned);
-  return Number.isFinite(num) ? num : 0;
+  return parseOptionalNumeric(val) ?? 0;
 }
 
 /**
@@ -127,7 +134,8 @@ export function importDelimitedFile(text: string): TableData {
     const iconUrl = rawRow[2] || makeBadgeIcon(name.slice(0, 2), color);
     const row: (string | number)[] = [name, color, iconUrl];
     for (let c = 3; c < columns.length; c++) {
-      row.push(toNumeric(rawRow[c]));
+      const parsed = parseOptionalNumeric(rawRow[c]);
+      row.push(parsed === null ? '' : parsed);
     }
     return row;
   });
@@ -169,7 +177,7 @@ export function applyPasteToTable(
 
   const newRows = table.rows.map((r) => {
     const copy = [...r];
-    while (copy.length < neededCols) copy.push(0);
+    while (copy.length < neededCols) copy.push('');
     return copy;
   });
 
@@ -192,7 +200,7 @@ export function applyPasteToTable(
           color,
           makeBadgeIcon(String(idx + 1), color),
         ];
-        while (blank.length < neededCols) blank.push(0);
+        while (blank.length < neededCols) blank.push('');
         newRows.push(blank);
       }
       for (let dc = 0; dc < pasted[dr].length; dc++) {
@@ -201,7 +209,8 @@ export function applyPasteToTable(
         if (colIdx === 1) {
           newRows[targetRow][colIdx] = normalizeColor(rawVal, targetRow);
         } else if (colIdx >= 3) {
-          newRows[targetRow][colIdx] = toNumeric(rawVal);
+          const parsed = parseOptionalNumeric(rawVal);
+          newRows[targetRow][colIdx] = parsed === null ? '' : parsed;
         } else {
           newRows[targetRow][colIdx] = rawVal;
         }
@@ -218,7 +227,7 @@ export function applyPasteToTable(
           color,
           makeBadgeIcon(String(idx + 1), color),
         ];
-        while (blank.length < neededCols) blank.push(0);
+        while (blank.length < neededCols) blank.push('');
         newRows.push(blank);
       }
       for (let dc = 0; dc < pasted[dr].length; dc++) {
@@ -227,7 +236,8 @@ export function applyPasteToTable(
         if (colIdx === 1) {
           newRows[targetRow][colIdx] = normalizeColor(rawVal, targetRow);
         } else if (colIdx >= 3) {
-          newRows[targetRow][colIdx] = toNumeric(rawVal);
+          const parsed = parseOptionalNumeric(rawVal);
+          newRows[targetRow][colIdx] = parsed === null ? '' : parsed;
         } else {
           newRows[targetRow][colIdx] = rawVal;
         }

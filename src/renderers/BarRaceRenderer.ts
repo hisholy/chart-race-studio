@@ -53,11 +53,40 @@ export class BarRaceRenderer {
       return;
     }
 
+    const showTimeline = common.showTimeline && frame.timeLabels.length >= 2;
+    const timelineH = showTimeline ? 56 : 0;
+    const barPlotRect: PlotRect = {
+      ...plotRect,
+      height: Math.max(140, plotRect.height - timelineH),
+    };
+
+    const activeItems = frame.items.filter((item) => item.isActive);
+    if (activeItems.length === 0) {
+      for (const item of frame.items) {
+        this.visualRanks.delete(item.id);
+      }
+      if (showTimeline) {
+        const timelineRect: PlotRect = {
+          x: plotRect.x,
+          y: barPlotRect.y + barPlotRect.height + 12,
+          width: plotRect.width,
+          height: timelineH - 12,
+        };
+        drawTimeline(ctx, timelineRect, frame, common, theme);
+      }
+      drawTimeCounter(ctx, width, height, barPlotRect, frame.currentTimeLabel, common);
+      return;
+    }
+
     // 順位の滑らかな補間（連続再生時は指数減衰、シーク時は即座に追従）
     const rankBlend = snapImmediate ? 1 : 1 - Math.exp(-14 * Math.max(0.001, dtSeconds));
     const scaleBlend = snapImmediate ? 1 : 1 - Math.exp(-10 * Math.max(0.001, dtSeconds));
 
     for (const item of frame.items) {
+      if (!item.isActive) {
+        this.visualRanks.delete(item.id);
+        continue;
+      }
       const prev = this.visualRanks.get(item.id);
       if (prev === undefined || snapImmediate) {
         this.visualRanks.set(item.id, item.rank);
@@ -67,8 +96,8 @@ export class BarRaceRenderer {
     }
 
     // スケール範囲の計算（全プラスなら0軸左スタート、プラス・マイナス混在なら0軸中央スタート）
-    const topN = Math.max(1, Math.min(frame.items.length, bar.topN));
-    const visibleItems = frame.items.slice(0, topN);
+    const topN = Math.max(1, Math.min(activeItems.length, bar.topN));
+    const visibleItems = activeItems.slice(0, topN);
     const hasGlobalNegative = frame.globalMin < -1e-6;
     const hasGlobalPositive = frame.globalMax > 1e-6;
     const isBidirectional = hasGlobalNegative && hasGlobalPositive;
@@ -113,13 +142,6 @@ export class BarRaceRenderer {
 
     const domainMin = this.visualMin;
     const domainMax = Math.max(this.visualMax, domainMin + 1e-6);
-
-    const showTimeline = common.showTimeline && frame.timeLabels.length >= 2;
-    const timelineH = showTimeline ? 56 : 0;
-    const barPlotRect: PlotRect = {
-      ...plotRect,
-      height: Math.max(140, plotRect.height - timelineH),
-    };
 
     if (bar.orientation === 'horizontal') {
       this.renderHorizontal(
@@ -247,7 +269,9 @@ export class BarRaceRenderer {
     const barH = Math.min(Math.max(2, slotH - 1), Math.max(4, slotH - bar.barGap));
 
     const candidates = frame.items
-      .filter((item) => (this.visualRanks.get(item.id) ?? item.rank) < topN + 0.85)
+      .filter(
+        (item) => item.isActive && (this.visualRanks.get(item.id) ?? item.rank) < topN + 0.85
+      )
       .sort((a, b) => b.rank - a.rank);
 
     for (const item of candidates) {
@@ -462,7 +486,9 @@ export class BarRaceRenderer {
     const barW = Math.min(Math.max(2, slotW - 1), Math.max(4, slotW - bar.barGap));
 
     const candidates = frame.items
-      .filter((item) => (this.visualRanks.get(item.id) ?? item.rank) < topN + 0.85)
+      .filter(
+        (item) => item.isActive && (this.visualRanks.get(item.id) ?? item.rank) < topN + 0.85
+      )
       .sort((a, b) => b.rank - a.rank);
 
     for (const item of candidates) {

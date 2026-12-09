@@ -115,7 +115,7 @@ export interface ParsedSeries {
   name: string;
   color: string;
   iconUrl: string;
-  values: number[];
+  values: (number | null)[];
 }
 
 export interface InterpolatedItem {
@@ -123,10 +123,11 @@ export interface InterpolatedItem {
   name: string;
   color: string;
   iconUrl: string;
+  isActive: boolean;
   value: number;
   rank: number;
-  historyValues: number[];
-  historyRanks: number[];
+  historyValues: (number | null)[];
+  historyRanks: (number | null)[];
 }
 
 export interface FrameData {
