@@ -253,15 +253,17 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
       try {
         const { blob, extension } = await exporterRef.current.stop();
         recordCanvasRef.current = null;
+        renderFrame(progressRef.current, 0.016, true);
         const filename = buildExportFilename(extension);
         triggerVideoDownload(blob, filename);
         setExportNotice(`動画を保存しました (${filename})`);
         window.setTimeout(() => setExportNotice(null), 4000);
       } catch (err) {
         recordCanvasRef.current = null;
+        renderFrame(progressRef.current, 0.016, true);
         setExportNotice(err instanceof Error ? err.message : '動画の保存に失敗しました');
       }
-    }, [buildExportFilename, onRecordingChange]);
+    }, [buildExportFilename, onRecordingChange, renderFrame]);
 
     const startMediaRecorder = useCallback(
       (format: ExportFormat, recCanvas: HTMLCanvasElement, hasTaintedImg: boolean) => {
@@ -429,6 +431,9 @@ export const PreviewStage = forwardRef<PreviewStageHandle, PreviewStageProps>(
                 recordCanvasRef.current = null;
                 isRecordingRef.current = false;
                 onRecordingChange(false);
+                if (!mp4ControlRef.current.aborted) {
+                  renderFrame(progressRef.current, 0.016, true);
+                }
               }
             }
           })();

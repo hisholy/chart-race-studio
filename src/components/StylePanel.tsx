@@ -13,6 +13,7 @@ import type {
   TimeCounterPosition,
 } from '../types';
 import { FONT_GROUPS } from '../utils/fonts';
+import { isDataImageUrl, readImageFileAsDataUrl } from '../utils/localImage';
 import { computeTimelineSchedule } from '../utils/timeline';
 
 interface StylePanelProps {
@@ -287,9 +288,16 @@ export function StylePanel({
   onCollapse,
 }: StylePanelProps) {
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
+  const settingsRef = useRef(settings);
+  const onChangeSettingsRef = useRef(onChangeSettings);
   const [openSection, setOpenSection] = useState<string | null>(
     mode === 'bar' ? 'bar' : 'line'
   );
+
+  useEffect(() => {
+    settingsRef.current = settings;
+    onChangeSettingsRef.current = onChangeSettings;
+  }, [settings, onChangeSettings]);
 
   // モード切り替え時、相手モード固有セクションが開いていた場合は先頭セクションへ切り替え
   useEffect(() => {
@@ -336,16 +344,20 @@ export function StylePanel({
 
   const handleBgImageFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result ?? '');
-      if (result) {
-        updateCommon('backgroundImageUrl', result);
-      }
-    };
-    reader.readAsDataURL(file);
     e.target.value = '';
+    if (!file) return;
+    void readImageFileAsDataUrl(file, {
+      maxDimension: 1280,
+      quality: 0.85,
+    }).then((result) => {
+      if (result) {
+        const latestSettings = settingsRef.current;
+        onChangeSettingsRef.current({
+          ...latestSettings,
+          common: { ...latestSettings.common, backgroundImageUrl: result },
+        });
+      }
+    });
   };
 
   const { common, bar, line } = settings;
@@ -1680,13 +1692,32 @@ export function StylePanel({
               </div>
             </div>
 
-            <input
-              type="text"
-              value={common.backgroundImageUrl}
-              placeholder="https://... または画像を選択"
-              onChange={(e) => updateCommon('backgroundImageUrl', e.target.value)}
-              className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-indigo-500"
-            />
+            {(() => {
+              const isBgDataUrl = isDataImageUrl(common.backgroundImageUrl);
+              return (
+                <input
+                  type="text"
+                  value={isBgDataUrl ? '' : common.backgroundImageUrl}
+                  placeholder={
+                    isBgDataUrl
+                      ? 'ローカル画像を設定済み（URL入力で上書き）'
+                      : 'https://... または画像を選択'
+                  }
+                  onChange={(e) => {
+                    if (isBgDataUrl) {
+                      if (e.target.value) updateCommon('backgroundImageUrl', e.target.value);
+                    } else {
+                      updateCommon('backgroundImageUrl', e.target.value);
+                    }
+                  }}
+                  className={`w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 ${
+                    isBgDataUrl
+                      ? 'text-slate-100 placeholder:text-emerald-400/90'
+                      : 'text-slate-100'
+                  }`}
+                />
+              );
+            })()}
 
             <div>
               <div className="mb-1 flex justify-between text-[11px]">

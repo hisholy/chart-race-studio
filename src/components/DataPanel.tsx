@@ -1,15 +1,25 @@
-import { useRef, useState, type ChangeEvent, type ClipboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
+} from 'react';
 import {
   ClipboardPaste,
   Columns3,
+  ImagePlus,
   PanelLeftClose,
   Plus,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { DEFAULT_COLOR_PALETTE, makeBadgeIcon } from '../data/sampleDatasets';
 import type { TableData } from '../types';
 import { applyPasteToTable, importDelimitedFile } from '../utils/dataParser';
+import { isDataImageUrl, readImageFileAsDataUrl } from '../utils/localImage';
 
 interface DataPanelProps {
   tableData: TableData;
@@ -25,7 +35,15 @@ export function DataPanel({
   onCollapse,
 }: DataPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const iconFileInputRef = useRef<HTMLInputElement | null>(null);
+  const iconUploadRowRef = useRef<number | null>(null);
+  const tableDataRef = useRef(tableData);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [dragOverIconRow, setDragOverIconRow] = useState<number | null>(null);
+
+  useEffect(() => {
+    tableDataRef.current = tableData;
+  }, [tableData]);
 
   const showTempStatus = (msg: string) => {
     setStatusMsg(msg);
@@ -70,6 +88,42 @@ export function DataPanel({
       return copy;
     });
     onChangeTableData({ ...tableData, rows: nextRows });
+  };
+
+  const applyIconFileToRow = async (rowIdx: number, file: File) => {
+    if (!file.type.startsWith('image/')) {
+      showTempStatus('画像ファイルを選択してください');
+      return;
+    }
+    try {
+      const dataUrl = await readImageFileAsDataUrl(file, {
+        maxDimension: 160,
+        quality: 0.85,
+      });
+      const currentTable = tableDataRef.current;
+      const targetRow = currentTable.rows[rowIdx];
+      if (!targetRow) return;
+      const nextRows = currentTable.rows.map((row, r) => {
+        if (r !== rowIdx) return row;
+        const copy = [...row];
+        copy[2] = dataUrl;
+        return copy;
+      });
+      onChangeTableData({ ...currentTable, rows: nextRows });
+      const rowName = String(targetRow[0] ?? '').trim() || `行${rowIdx + 1}`;
+      showTempStatus(`「${rowName}」のアイコンを設定しました`);
+    } catch {
+      showTempStatus('画像の読み込みに失敗しました');
+    }
+  };
+
+  const handleIconFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const rowIdx = iconUploadRowRef.current;
+    iconUploadRowRef.current = null;
+    e.target.value = '';
+    if (!file || rowIdx === null) return;
+    void applyIconFileToRow(rowIdx, file);
   };
 
   const handleColumnNameChange = (colIdx: number, value: string) => {
@@ -169,6 +223,13 @@ export function DataPanel({
             className="hidden"
             onChange={handleFileChange}
           />
+          <input
+            ref={iconFileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleIconFileChange}
+          />
           <button
             type="button"
             disabled={disabled}
@@ -247,7 +308,7 @@ export function DataPanel({
                         : colIdx === 1
                           ? 'min-w-[92px]'
                           : colIdx === 2
-                            ? 'min-w-[110px]'
+                            ? 'min-w-[164px]'
                             : 'min-w-[74px]'
                     }`}
                   >
@@ -330,32 +391,108 @@ export function DataPanel({
                   </td>
 
                   {/* 3列目: アイコンURL */}
-                  <td className="border-r border-slate-800/60 p-0.5">
-                    <div className="flex items-center gap-1 px-1">
-                      {iconVal ? (
-                        <img
-                          src={iconVal}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="h-4 w-4 shrink-0 rounded-sm object-contain"
-                        />
-                      ) : (
-                        <span
-                          className="h-4 w-4 shrink-0 rounded-full border border-slate-700"
-                          style={{ backgroundColor: colorVal }}
-                        />
-                      )}
-                      <input
-                        type="text"
-                        disabled={disabled}
-                        value={iconVal}
-                        placeholder="https://..."
-                        onChange={(e) => handleCellChange(rowIdx, 2, e.target.value)}
-                        onPaste={(e) => handleCellPaste(e, rowIdx, 2)}
-                        className="w-full rounded bg-transparent px-1 py-1 text-[11px] text-slate-400 outline-none focus:bg-slate-800 focus:text-slate-200 focus:ring-1 focus:ring-indigo-500"
-                      />
-                    </div>
-                  </td>
+                  {(() => {
+                    const isDataUrl = isDataImageUrl(iconVal);
+                    const isSvgDataUrl = iconVal.trim().startsWith('data:image/svg+xml');
+                    return (
+                      <td
+                        className={`border-r border-slate-800/60 p-0.5 transition-colors ${
+                          dragOverIconRow === rowIdx
+                            ? 'bg-indigo-500/20 ring-1 ring-inset ring-indigo-400'
+                            : ''
+                        }`}
+                        onDragOver={(e: DragEvent<HTMLTableCellElement>) => {
+                          if (disabled || !e.dataTransfer.types.includes('Files')) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'copy';
+                          setDragOverIconRow(rowIdx);
+                        }}
+                        onDragLeave={() => {
+                          setDragOverIconRow((curr) => (curr === rowIdx ? null : curr));
+                        }}
+                        onDrop={(e: DragEvent<HTMLTableCellElement>) => {
+                          e.preventDefault();
+                          setDragOverIconRow((curr) => (curr === rowIdx ? null : curr));
+                          if (disabled) return;
+                          const file = e.dataTransfer.files?.[0];
+                          if (file) {
+                            void applyIconFileToRow(rowIdx, file);
+                          }
+                        }}
+                      >
+                        <div className="flex items-center gap-1 px-1">
+                          {iconVal ? (
+                            <img
+                              src={iconVal}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              className="h-4 w-4 shrink-0 rounded-sm object-contain"
+                            />
+                          ) : (
+                            <span
+                              className="h-4 w-4 shrink-0 rounded-full border border-slate-700"
+                              style={{ backgroundColor: colorVal }}
+                            />
+                          )}
+                          <input
+                            type="text"
+                            disabled={disabled}
+                            value={isDataUrl ? '' : iconVal}
+                            placeholder={
+                              isDataUrl
+                                ? isSvgDataUrl
+                                  ? '埋め込み画像'
+                                  : 'ローカル画像'
+                                : 'https://...'
+                            }
+                            title={
+                              isDataUrl
+                                ? 'ローカル画像を設定済み（URL入力・貼付で上書き可能）'
+                                : undefined
+                            }
+                            onChange={(e) => {
+                              if (isDataUrl) {
+                                if (e.target.value) handleCellChange(rowIdx, 2, e.target.value);
+                              } else {
+                                handleCellChange(rowIdx, 2, e.target.value);
+                              }
+                            }}
+                            onPaste={(e) => handleCellPaste(e, rowIdx, 2)}
+                            className={`min-w-0 flex-1 rounded bg-transparent px-1 py-1 text-[11px] outline-none focus:bg-slate-800 focus:text-slate-200 focus:ring-1 focus:ring-indigo-500 ${
+                              isDataUrl
+                                ? 'text-slate-200 placeholder:text-emerald-400/90'
+                                : 'text-slate-400'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => {
+                              iconUploadRowRef.current = rowIdx;
+                              iconFileInputRef.current?.click();
+                            }}
+                            title="ローカル画像を選択"
+                            aria-label="ローカル画像を選択"
+                            className="shrink-0 rounded border border-slate-700/80 bg-slate-800/80 p-1 text-slate-300 transition hover:bg-slate-700 hover:text-cyan-300 disabled:opacity-40"
+                          >
+                            <ImagePlus className="h-3 w-3" />
+                          </button>
+                          {iconVal && (
+                            <button
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => handleCellChange(rowIdx, 2, '')}
+                              title="画像をクリア"
+                              aria-label="画像をクリア"
+                              className="shrink-0 rounded p-0.5 text-slate-500 transition hover:bg-rose-500/20 hover:text-rose-400 disabled:opacity-40"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    );
+                  })()}
 
                   {/* 4列目以降: 時系列数値 */}
                   {tableData.columns.slice(3).map((_, timeIdx) => {
